@@ -4290,6 +4290,21 @@ fn the_text_highlight_follows_the_display_options() {
     app.run("edit.selectAll", serde_json::json!({})).unwrap();
     let mut h = crate::test_window::open(app, vec2(900.0, 600.0));
     h.run_steps(6);
+    // The canvas's pixels come from the render worker, and the highlight is drawn again whenever new ones arrive (they are in
+    // its cache key): a render that lands between the two samples below is not "a changed display option". Wait for the last.
+    let mut quiet = 0;
+    let mut seen = h.state().app.canvas.pixels_generation;
+    for _ in 0..1000 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+        let canvas = &h.state().app.canvas;
+        quiet = if canvas.pixels_generation == seen && canvas.pending.is_none() { quiet + 1 } else { 0 };
+        seen = canvas.pixels_generation;
+        if quiet == 10 {
+            break;
+        }
+    }
+    assert_eq!(quiet, 10, "the canvas's render settles");
     let cached = |h: &Harness<'_, crate::test_window::Window>| {
         h.ctx.data(|d| d.get_temp::<(egui::Id, egui::TextureHandle)>(egui::Id::unique("inverse_sel_tex"))).map(|(k, _)| k)
     };
